@@ -18,48 +18,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip zip openjdk-17-jdk
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Extract source
         run: |
           mkdir -p source
           unzip -o HesterThemes.zip -d source
 
-      - name: Detect build system
-        id: detect
+      - name: Build Hester Themes
         run: |
-          if find source -name gradlew -type f | grep -q .; then
-            echo "type=gradle" >> $GITHUB_OUTPUT
-          elif find source -name pom.xml -type f | grep -q .; then
-            echo "type=maven" >> $GITHUB_OUTPUT
-          else
-            echo "No supported build system found!"
-            find source -maxdepth 4 -type f
-            exit 1
-          fi
-
-      - name: Build with Gradle
-        if: steps.detect.outputs.type == 'gradle'
-        run: |
-          GRADLE=$(find source -name gradlew -type f | head -n 1)
-          DIR=$(dirname "$GRADLE")
-          chmod +x "$GRADLE"
-          cd "$DIR"
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Build with Maven
-        if: steps.detect.outputs.type == 'maven'
-        run: |
-          POM=$(find source -name pom.xml -type f | head -n 1)
-          cd "$(dirname "$POM")"
-          mvn package -DskipTests
+          cd source
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hester-Themes-Build
+          name: Hester-Themes-APK
           path: source/**/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          if-no-files-found: error
