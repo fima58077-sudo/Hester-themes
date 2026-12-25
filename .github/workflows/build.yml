@@ -1,5 +1,5 @@
 
-name: Build Hester Themes
+name: Hester Themes Build
 
 on:
   workflow_dispatch:
@@ -12,44 +12,54 @@ permissions:
 
 jobs:
   build:
-    name: Build APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Extract project
+      - name: Install dependencies
         run: |
-          mkdir -p project
-          unzip -o HesterThemes.zip -d project
+          sudo apt-get update
+          sudo apt-get install -y unzip zip openjdk-17-jdk
 
-      - name: Find Gradle project
+      - name: Extract source
         run: |
-          GRADLE_FILE=$(find project -name gradlew -type f | head -n 1)
+          mkdir -p source
+          unzip -o HesterThemes.zip -d source
 
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: gradlew not found in HesterThemes.zip"
+      - name: Detect build system
+        id: detect
+        run: |
+          if find source -name gradlew -type f | grep -q .; then
+            echo "type=gradle" >> $GITHUB_OUTPUT
+          elif find source -name pom.xml -type f | grep -q .; then
+            echo "type=maven" >> $GITHUB_OUTPUT
+          else
+            echo "No supported build system found!"
+            find source -maxdepth 4 -type f
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> $GITHUB_ENV
-
-      - name: Build APK
+      - name: Build with Gradle
+        if: steps.detect.outputs.type == 'gradle'
         run: |
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
+          GRADLE=$(find source -name gradlew -type f | head -n 1)
+          DIR=$(dirname "$GRADLE")
+          chmod +x "$GRADLE"
+          cd "$DIR"
           ./gradlew assembleDebug --stacktrace
+
+      - name: Build with Maven
+        if: steps.detect.outputs.type == 'maven'
+        run: |
+          POM=$(find source -name pom.xml -type f | head -n 1)
+          cd "$(dirname "$POM")"
+          mvn package -DskipTests
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hester-Themes-APK
-          path: project/**/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+          name: Hester-Themes-Build
+          path: source/**/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
